@@ -12,6 +12,15 @@ services:
       - LLM_BASE_URL=        # 例:https://你的网关域名/v1
       - LLM_API_KEY=
       - LLM_MODEL=           # 例:你网关里的模型名
+      # 英语语法小课堂的朗读声音:微软 Azure 语音(可选)
+      # 不填 = 用浏览器自带朗读;填了 = 服务器合成 mp3,所有浏览器声音一致
+      # Azure 门户 → 创建「语音服务」资源 → 免费层 F0(每月 50 万字符免费) → 「密钥和终结点」
+      - AZURE_TTS_KEY=       # 语音资源的密钥(只放服务器,不会出现在网页里)
+      - AZURE_TTS_REGION=eastus   # 必须和资源的区域一致,例:eastasia / eastus
+      # 下面三个一般不用填
+      - AZURE_TTS_RESOURCE=  # 自定义子域名(世纪互联 / 自定义域时填)
+      - AZURE_TTS_ENDPOINT=  # 完整的合成地址,填了就以它为准
+      - AZURE_TTS_VOICE=en-GB-LibbyNeural   # 默认声音,也可在网页「设置」里换
     volumes:
       - ./data:/data         # 学习数据，备份只需复制这个目录
       - ./audio:/audio:ro    # 可选：课本真人录音（mp3）放这里，英语模块里播放

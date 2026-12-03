@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const tts = require('./tts.js');   // Azure 语音（可选，密钥只在服务端）
 
 const DATA_DIR = path.join(process.env.DATA_DIR || '/data', 'english');
 const ADMIN_PIN = process.env.ADMIN_PIN || '';
@@ -114,7 +115,9 @@ async function api(req, res, url) {
   const m = req.method;
   let r;
 
-  if (p === '/api/config' && m === 'GET') return send(res, 200, { pinRequired: !!ADMIN_PIN });
+  // 前端据此决定用 Azure 语音（服务端合成 mp3）还是浏览器自带朗读
+  if (p === '/api/config' && m === 'GET')
+    return send(res, 200, { pinRequired: !!ADMIN_PIN, tts: tts.config() });
 
   // 内容文件清单：content/*.js 按文件名排序，页面据此依次加载
   if (p === '/api/content-files' && m === 'GET') {
@@ -187,8 +190,33 @@ async function api(req, res, url) {
   throw fail(404, '没有这个接口');
 }
 
+/* ---------- Azure 语音：服务端合成 mp3，密钥不出服务器 ---------- */
+async function ttsRoute(req, res) {
+  if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+  let body;
+  try { body = await readBody(req); }
+  catch (e) { return send(res, e.status || 400, { error: e.message || '请求格式不对' }); }
+  const ip = req.socket && req.socket.remoteAddress;
+  try {
+    const { buf, cached } = await tts.synth({
+      text: body && body.text, voice: body && body.voice, rate: body && body.rate, ip
+    });
+    res.writeHead(200, {
+      'Content-Type': tts.mime(),
+      'Content-Length': buf.length,
+      'Cache-Control': cached ? 'private, max-age=86400' : 'no-store',
+      'X-TTS-Cache': cached ? 'hit' : 'miss'
+    });
+    res.end(buf);
+  } catch (e) {
+    // 返回 JSON 错误，前端会据此自动退回浏览器自带朗读
+    if (!res.headersSent) send(res, e.status || 502, { error: e.message || '语音合成失败' });
+    if (!e.status) console.error('Azure TTS:', e.message);
+  }
+}
+
 /* ---------- 真人录音 ---------- */
-const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
+const AUDIO_MIME ={ '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg' };
 function listAudio() {
   const out = [];
   (function walk(dir, rel, depth) {
@@ -264,6 +292,7 @@ function serveStatic(req, res, url) {
 
 /* 由学习中心主服务调用：pathname 已去掉 /english 前缀 */
 async function handle(req, res, url) {
+  if (url.pathname === '/api/tts') return ttsRoute(req, res);
   if (url.pathname.startsWith('/api/')) {
     try { await api(req, res, url); }
     catch (e) { if (!res.headersSent) send(res, e.status || 500, { error: e.message || '服务器出错了' }); if (!e.status) console.error(e); }

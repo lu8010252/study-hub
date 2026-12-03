@@ -22,7 +22,7 @@ tbl(['容易混的','区别'],[
  ['can / can’t','can 读得轻短；can’t 读得重长'],
  ['he’s / she’s','开头不同：he 和 she']])+
 xs([["I <b>can’t</b> swim.","我不会游泳。"],["I am <b>thirteen</b> years old.","我十三岁。"]])+
-tip('用手机或电脑听时，要保证声音打开。如果没有声音，可能是浏览器不支持朗读，换一个浏览器试试。'),
+tip('听题时要打开声音。朗读默认用服务器上的微软 Azure 语音，电脑、平板、各种浏览器听到的都一样；如果没声音，到「设置 → 朗读声音」里试听一下，或暂时切回浏览器自带朗读。'),
 qs:[
  L('She likes apples.','你听到的是哪一句？',['She like apples.','She likes apples.','He likes apples.','She liked apples.'],1,'注意 likes 的 -s 和主语 She。'),
  L('They are playing football.','你听到的是哪一句？',['They play football.','They are playing football.','They played football.','They will play football.'],1,'are playing 是现在进行时。'),

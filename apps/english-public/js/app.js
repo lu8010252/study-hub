@@ -102,10 +102,23 @@ function turns(t){
   if(ps.length<2||!/\?/.test(t))return [{t,s:0}];
   let s=0;return ps.map(x=>{const o={t:x,s};if(/\?$/.test(x))s=1-s;return o});
 }
-function stopSpeak(){SPK++;clearTimeout(SPT);try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}}
+function stopSpeak(){SPK++;clearTimeout(SPT);TTS.stop();try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}}
+/* 朗读总入口：优先 Azure 语音（服务端合成 mp3，跨浏览器一致），
+ * 没配置 / 连不上 / 用户手动切回时，退回浏览器自带的 speechSynthesis。 */
 function speakSeq(items,rate,done){
-  if(!('speechSynthesis' in window)){toast('这个浏览器不支持朗读');return}
-  speechSynthesis.cancel();clearTimeout(SPT);const my=++SPK;
+  clearTimeout(SPT);const my=++SPK;
+  TTS.stop();   // 停掉上一段还没放完的 Azure 音频
+  try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}
+  const alive=()=>my===SPK;
+  if(TTS.useAzure()){
+    return TTS.speakSeq(items,rate,()=>{if(alive()&&done)done()},alive,
+      ()=>{if(alive())speakSeqBrowser(items,rate,done,my)});
+  }
+  return speakSeqBrowser(items,rate,done,my);
+}
+/* 浏览器自带朗读：原来的实现，保留一问一答两个声音和语速 */
+function speakSeqBrowser(items,rate,done,my){
+  if(!('speechSynthesis' in window)){toast('这个浏览器不支持朗读，可在设置里开启 Azure 语音');return}
   const vp=items.some(x=>x.s)?voicePair():null;
   const vs=enVoices(),base=vs.find(x=>/^en[-_]GB/i.test(x.lang))||vs.find(x=>/^en[-_]US/i.test(x.lang))||vs[0]||null;
   let i=0;
@@ -289,9 +302,9 @@ function reportV(){
 }
 
 function settingsV(){
-  if(S.offline)return `<h1>设置</h1>${themePanel()}<h2>数据</h2><p>现在没有连上服务器，不能管理学习数据。请检查网络后刷新页面。</p>`;
+  if(S.offline)return `<h1>设置</h1>${themePanel()}${TTS.panelHTML()}<h2>数据</h2><p>现在没有连上服务器，不能管理学习数据。请检查网络后刷新页面。</p>`;
   const P=S.P;
-  return `<h1>设置</h1>${themePanel()}<h2>学习者与数据</h2>
+  return `<h1>设置</h1>${themePanel()}${TTS.panelHTML()}<h2>学习者与数据</h2>
   <div class="me"><span class="av">${esc(P.avatar)}</span><div><b>${esc(P.name)}</b><br><span class="s">累计答题 ${S.D.stat.a} 次 · 错题 ${bookList().length} 道</span></div></div>
   <h2>这位学习者的数据</h2>
   <div class="setrow"><div><b>改名字</b></div><button class="btn sm alt" data-act="rename">改名字</button></div>
@@ -585,9 +598,12 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- 启动 ---------- */
 async function boot(){
+  TTS.init();
   render();
   try{
-    S.pin=!!(await api('GET','api/config')).pinRequired;
+    const cfg=await api('GET','api/config');
+    S.pin=!!cfg.pinRequired;
+    TTS.setConfig(cfg.tts);
     S.profiles=await api('GET','api/profiles');
   }catch(e){
     S.offline=true;S.P={id:'local',name:'游客',avatar:'🙂'};S.D=emptyData();S.view='home';render();return;
