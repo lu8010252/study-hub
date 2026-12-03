@@ -131,7 +131,11 @@ window.TTS = (function () {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: text, voice: voice, rate: rate })
       });
-      if (!r.ok) throw new Error('语音服务返回 ' + r.status);
+      if (!r.ok) {
+        var detail = '';
+        try { var j = await r.json(); detail = j && j.error ? String(j.error) : ''; } catch (e) {}
+        throw new Error(detail || ('语音服务返回 ' + r.status));
+      }
       var ct = r.headers.get('content-type') || '';
       if (!/audio|octet-stream/i.test(ct)) throw new Error('语音服务没返回音频');
       var buf = await r.arrayBuffer();
@@ -206,7 +210,7 @@ window.TTS = (function () {
     }
     stop();
     playSeq([{ t: text, s: 0 }], 0.95, function () { return true; }, null,
-      function () { notice('试听失败，请检查服务器上的 Azure 语音配置'); });
+      function (err) { notice('试听失败：' + ((err && err.message) || '请检查服务器上的 Azure 语音配置')); });
   }
 
   function panelHTML() {
